@@ -11,9 +11,13 @@ on:
         options: [stable, nightly]
         default: stable
 
+concurrency:
+  group: homebrew-release
+  cancel-in-progress: false
+
 jobs:
   update-cask:
-    # Stable serves the native macOS app (native-v* tags). Alpha native releases (pre-release) are skipped until promoted.
+    # Stable serves the newest non-prerelease native-v* release; nightly serves the newest prerelease (alpha) one.
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'native-v')
     runs-on: ubuntu-latest
     steps:
@@ -32,42 +36,30 @@ jobs:
           OWNER="builtby-win"
           REPO="back2vibing"
           API="https://api.github.com/repos/$OWNER/$REPO"
-          CHANNEL="stable"
-          NIGHTLY_JSON_URL="https://github.com/$OWNER/$REPO/releases/download/nightly/latest-nightly.json"
 
-          latest_stable_native_tag() {
+          latest_native_tag() {
+            local prerelease="$1"
             curl -s -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "$API/releases?per_page=100" |
-              jq -r '.[] | select(.draft == false and .prerelease == false and (.tag_name | startswith("native-v"))) | .tag_name' |
+              jq -r --arg pr "$prerelease" '.[] | select(.draft == false and ((.prerelease | tostring) == $pr) and (.tag_name | startswith("native-v"))) | .tag_name' |
               head -n 1
-          }
-
-          nightly_version_from_pointer() {
-            curl -sL "$NIGHTLY_JSON_URL" | jq -r '.version'
           }
 
           if [ "${{ github.event_name }}" = "release" ]; then
             PRERELEASE=$(jq -r '.release.prerelease' "$GITHUB_EVENT_PATH")
             EVENT_TAG=$(jq -r '.release.tag_name' "$GITHUB_EVENT_PATH")
-
-            if [ "$PRERELEASE" = "true" ]; then
-              echo "Native alpha release $EVENT_TAG; skipping cask update until promoted"
-              exit 0
-            fi
-
             TAG="$EVENT_TAG"
+            if [ "$PRERELEASE" = "true" ]; then
+              CHANNEL="nightly"
+            else
+              CHANNEL="stable"
+            fi
           else
             if [ "${{ inputs.channel }}" = "nightly" ]; then
               CHANNEL="nightly"
-              VERSION=$(nightly_version_from_pointer)
-
-              if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
-                echo "No nightly version found at $NIGHTLY_JSON_URL, skipping update"
-                exit 0
-              fi
-
-              TAG="v$VERSION"
+              TAG=$(latest_native_tag true)
             else
-              TAG=$(latest_stable_native_tag)
+              CHANNEL="stable"
+              TAG=$(latest_native_tag false)
             fi
           fi
 
@@ -76,18 +68,20 @@ jobs:
             exit 0
           fi
 
+          case "$TAG" in
+            native-v*) ;;
+            *) echo "Unexpected tag '$TAG' for native $CHANNEL release" >&2; exit 1 ;;
+          esac
+
+          VERSION=${TAG#native-v}
+          DMG_NAME="back2vibing-${VERSION}.dmg"
+
           if [ "$CHANNEL" = "nightly" ]; then
-            VERSION=${TAG#v}
             CASK_NAME="back2vibing-nightly"
             CASK_FILE="Casks/back2vibing-nightly.rb"
-            DOWNLOAD_TAG="nightly"
-            DMG_NAME="back2vibing_${VERSION}_aarch64.dmg"
           else
-            VERSION=${TAG#native-v}
             CASK_NAME="back2vibing"
             CASK_FILE="Casks/back2vibing.rb"
-            DOWNLOAD_TAG="$TAG"
-            DMG_NAME="back2vibing-${VERSION}.dmg"
           fi
 
           echo "channel=$CHANNEL" >> $GITHUB_OUTPUT
@@ -95,7 +89,7 @@ jobs:
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "cask_name=$CASK_NAME" >> $GITHUB_OUTPUT
           echo "cask_file=$CASK_FILE" >> $GITHUB_OUTPUT
-          echo "download_tag=$DOWNLOAD_TAG" >> $GITHUB_OUTPUT
+          echo "download_tag=$TAG" >> $GITHUB_OUTPUT
           echo "dmg_name=$DMG_NAME" >> $GITHUB_OUTPUT
           echo "Found $CHANNEL release: $TAG"
 
@@ -164,28 +158,33 @@ jobs:
             version "$VERSION"
             sha256 "$SHA256"
 
-            url "https://github.com/builtby-win/back2vibing/releases/download/$DOWNLOAD_TAG/back2vibing_#{version}_aarch64.dmg",
-                verified: "github.com/builtby-win/back2vibing/"
-            name "Back2Vibing Nightly"
-            desc "Nightly builds for Back2Vibing"
+            url "https://github.com/builtby-win/back2vibing/releases/download/$DOWNLOAD_TAG/back2vibing-#{version}.dmg"
+            name "back2vibing Nightly"
+            desc "Nightly alpha builds for back2vibing"
             homepage "https://back2vibing.builtby.win/"
 
             livecheck do
-              url :url
-              strategy :github_prerelease
+              url "https://api.github.com/repos/builtby-win/back2vibing/releases?per_page=30"
+              strategy :json do |json|
+                json.filter_map do |release|
+                  next if release["draft"] || !release["prerelease"]
+
+                  release["tag_name"][/\\Anative-v(\\d+(?:\\.\\d+)*)\\z/, 1]
+                end
+              end
             end
 
             auto_updates true
-
             conflicts_with cask: "back2vibing"
+            depends_on macos: :sonoma
 
-            app "Back2Vibing.app"
+            app "back2vibing.app"
 
             zap trash: [
               "~/Library/Application Support/back2vibing",
               "~/Library/Caches/back2vibing",
-              "~/Library/Preferences/com.builtby-win.back2vibing.plist",
-              "~/Library/WebKit/com.builtby-win.back2vibing",
+              "~/Library/Preferences/com.back2vibing.native.plist",
+              "~/Library/Saved Application State/com.back2vibing.native.savedState",
             ]
           end
           EOF
