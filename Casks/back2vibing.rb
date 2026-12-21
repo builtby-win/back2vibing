@@ -1,8 +1,8 @@
 cask "back2vibing" do
-  version "0.0.60"
-  sha256 "a5591ab68b334e00845b498e6319af2df07bbf4aa3a4f6eca364d44ca906ec22"
+  version "0.0.61"
+  sha256 "2ef108c289b4875a339142a358c9af9bed6113e11a3016675c55f9db0c7d38eb"
 
-  url "https://github.com/builtby-win/back2vibing/releases/download/native-v0.0.60/back2vibing-#{version}.dmg"
+  url "https://github.com/builtby-win/back2vibing/releases/download/native-v0.0.61/back2vibing-#{version}.dmg"
   name "back2vibing"
   desc "Keeps you focused while long-running AI coding tasks finish"
   homepage "https://back2vibing.builtby.win/"
