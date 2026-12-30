@@ -1,8 +1,8 @@
 cask "back2vibing-nightly" do
-  version "0.0.67"
-  sha256 "fd9afd07dff860b8257b6485d001bf5bf1163b9c4530cb72d6ad6d76419f0647"
+  version "0.0.68"
+  sha256 "c438bfa2fcc36863c28537900b1e97de9ff9fe83b2d2dd5dbb1e8690cbcd0e66"
 
-  url "https://github.com/builtby-win/back2vibing/releases/download/native-v0.0.67/back2vibing-#{version}.dmg"
+  url "https://github.com/builtby-win/back2vibing/releases/download/native-v0.0.68/back2vibing-#{version}.dmg"
   name "back2vibing Nightly"
   desc "Nightly alpha builds for back2vibing"
   homepage "https://back2vibing.builtby.win/"
